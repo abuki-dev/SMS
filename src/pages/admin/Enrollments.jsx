@@ -1,5 +1,14 @@
-import { useState, useEffect } from 'react';
-import { enrollmentsAPI, coursesAPI, usersAPI } from '../../services/api';
+import { useState, useEffect } from "react";
+import { enrollmentsAPI, coursesAPI, usersAPI } from "../../services/api";
+import {
+  s,
+  Spinner,
+  Toast,
+  EmptyState,
+  Badge,
+  ActionBtn,
+  RefreshBtn,
+} from "./styles";
 
 const Enrollments = () => {
   const [enrollments, setEnrollments] = useState([]);
@@ -8,13 +17,8 @@ const Enrollments = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  const [selectedCourseFilter, setSelectedCourseFilter] = useState('all');
-
-  // Form State
-  const [formData, setFormData] = useState({
-    student_id: '',
-    course_id: ''
-  });
+  const [selectedCourseFilter, setSelectedCourseFilter] = useState("all");
+  const [formData, setFormData] = useState({ student_id: "", course_id: "" });
 
   useEffect(() => {
     loadData();
@@ -25,38 +29,37 @@ const Enrollments = () => {
       setLoading(true);
       setError(null);
       setSuccess(null);
-      const [coursesRes, studentsRes] = await Promise.all([
+      const [cRes, sRes] = await Promise.all([
         coursesAPI.getAll(),
-        usersAPI.getAll({ role: 'student' })
+        usersAPI.getAll({ role: "student" }),
       ]);
-      setCourses(coursesRes.data.data);
-      setStudents(studentsRes.data.data);
-
-      // We need to fetch students enrolled in each course
-      const allCourses = coursesRes.data.data;
-      const enrollmentPromises = allCourses.map(c =>
-        enrollmentsAPI.getStudents(c.id).then(res => ({
-          courseId: c.id,
-          courseName: c.name,
-          courseCode: c.code,
-          students: res.data.data
-        }))
+      setCourses(cRes.data.data);
+      setStudents(sRes.data.data);
+      const all = cRes.data.data;
+      const results = await Promise.all(
+        all.map((c) =>
+          enrollmentsAPI
+            .getStudents(c.id)
+            .then((r) => ({
+              courseId: c.id,
+              courseName: c.name,
+              courseCode: c.code,
+              students: r.data.data || [],
+            }))
+            .catch(() => ({
+              courseId: c.id,
+              courseName: c.name,
+              courseCode: c.code,
+              students: [],
+            })),
+        ),
       );
-
-      const results = await Promise.all(enrollmentPromises);
       setEnrollments(results);
-    } catch (err) {
-      setError('Failed to fetch enrollment information.');
+    } catch {
+      setError("Failed to fetch enrollment data.");
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleInputChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
   };
 
   const handleEnroll = async (e) => {
@@ -64,163 +67,312 @@ const Enrollments = () => {
     setError(null);
     setSuccess(null);
     if (!formData.student_id || !formData.course_id) {
-      setError('Please select both a student and a course.');
+      setError("Select both a student and a course.");
       return;
     }
-
     try {
       await enrollmentsAPI.enrollStudent(formData);
-      setSuccess('Student enrolled successfully!');
-      setFormData({ student_id: '', course_id: '' });
+      setSuccess("Student enrolled successfully!");
+      setFormData({ student_id: "", course_id: "" });
       loadData();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to enroll student.');
+      setError(err.response?.data?.message || "Failed to enroll student.");
     }
   };
 
-  const handleUnenroll = async (studentId, courseId, studentName, courseName) => {
-    if (window.confirm(`Are you sure you want to unenroll ${studentName} from ${courseName}?`)) {
-      try {
-        // Since we are mocking, we can intercept and delete the matching enrollment
-        const data = localStorage.getItem('sms_enrollments');
-        if (data) {
-          const list = JSON.parse(data);
-          const filtered = list.filter(e => !(e.student_id === parseInt(studentId) && e.course_id === parseInt(courseId)));
-          localStorage.setItem('sms_enrollments', JSON.stringify(filtered));
-        }
-        setSuccess('Student unenrolled successfully!');
-        loadData();
-      } catch (err) {
-        setError('Failed to unenroll student.');
-      }
+  const handleUnenroll = async (enrollmentId, studentName, courseName) => {
+    if (!window.confirm(`Unenroll ${studentName} from ${courseName}?`)) return;
+    try {
+      await enrollmentsAPI.delete(enrollmentId);
+      setSuccess("Student unenrolled.");
+      loadData();
+    } catch {
+      setError("Failed to unenroll student.");
     }
   };
 
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="spinner"></div>
-        <p>Loading enrollment registers...</p>
-      </div>
-    );
-  }
+  const totalEnrolled = enrollments.reduce(
+    (acc, e) => acc + e.students.length,
+    0,
+  );
+
+  if (loading) return <Spinner text="Loading enrollment registers…" />;
 
   return (
-    <div>
-      <div className="page-header">
+    <div style={s.page}>
+      <div style={s.pageHeader}>
         <div>
-          <h1>Enrollments Register</h1>
-          <p>Assign students to courses and manage course rosters</p>
+          <h1 style={s.pageTitle}>Enrollments Register</h1>
+          <p style={s.pageSub}>Assign students to courses and manage rosters</p>
         </div>
+        <RefreshBtn onClick={loadData} />
       </div>
 
-      {success && <div className="alert alert-success">{success}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      <Toast success={success} error={error} />
 
-      <div className="dashboard-content">
-        {/* Enroll Form */}
-        <div className="card">
-          <div className="card-header">Enroll New Student</div>
-          <div className="card-body">
-            <form onSubmit={handleEnroll}>
-              <div className="form-group">
-                <label htmlFor="student_id">Select Student</label>
-                <select 
-                  id="student_id" 
-                  name="student_id" 
-                  className="form-select" 
-                  value={formData.student_id} 
-                  onChange={handleInputChange}
-                  required
-                >
-                  <option value="">-- Choose Student --</option>
-                  {students.map(s => (
-                    <option key={s.id} value={s.id}>{s.name} ({s.student_id || s.email})</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="course_id">Select Course</label>
-                <select 
-                  id="course_id" 
-                  name="course_id" 
-                  className="form-select" 
-                  value={formData.course_id} 
-                  onChange={handleInputChange}
-                  required
-                >
-                  <option value="">-- Choose Course --</option>
-                  {courses.map(c => (
-                    <option key={c.id} value={c.id}>{c.code} - {c.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <button type="submit" className="btn btn-primary btn-block" style={{ marginTop: '1rem' }}>
-                ✏️ Confirm Course Enrollment
-              </button>
-            </form>
+      {/* Summary */}
+      <div
+        style={{
+          display: "flex",
+          gap: "0.75rem",
+          marginBottom: "1.5rem",
+          flexWrap: "wrap",
+        }}
+      >
+        {[
+          { label: "courses", value: courses.length, color: "#D97706" },
+          { label: "students", value: students.length, color: "#0891B2" },
+          { label: "enrollments", value: totalEnrolled, color: "#059669" },
+        ].map((item) => (
+          <div
+            key={item.label}
+            style={{
+              background: "var(--bg-surface)",
+              border: "1px solid var(--border-color)",
+              borderRadius: 10,
+              padding: "0.5rem 1rem",
+              fontSize: "0.82rem",
+              color: "var(--text-secondary)",
+            }}
+          >
+            <span
+              style={{ fontWeight: 700, color: item.color, marginRight: 4 }}
+            >
+              {item.value}
+            </span>
+            {item.label}
           </div>
-        </div>
+        ))}
+      </div>
 
-        {/* Roster Viewer */}
-        <div>
-          <div className="card" style={{ padding: '1rem', marginBottom: '1.5rem' }}>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>Filter Roster by Course</label>
-              <select 
-                className="form-select" 
-                value={selectedCourseFilter} 
-                onChange={(e) => setSelectedCourseFilter(e.target.value)}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "320px 1fr",
+          gap: "1.5rem",
+          alignItems: "start",
+        }}
+      >
+        {/* Enroll Form */}
+        <div
+          style={{
+            background: "var(--bg-surface)",
+            border: "1px solid var(--border-color)",
+            borderRadius: 12,
+            overflow: "hidden",
+          }}
+        >
+          <div
+            style={{
+              padding: "1rem 1.25rem",
+              borderBottom: "1px solid var(--border-color)",
+            }}
+          >
+            <p
+              style={{
+                margin: 0,
+                fontSize: "0.9rem",
+                fontWeight: 600,
+                color: "#fff",
+              }}
+            >
+              Enroll New Student
+            </p>
+          </div>
+          <form
+            onSubmit={handleEnroll}
+            style={{
+              padding: "1.25rem",
+              display: "flex",
+              flexDirection: "column",
+              gap: "1rem",
+            }}
+          >
+            <div style={s.fieldGroup}>
+              <label style={s.label}>Select Student</label>
+              <select
+                style={s.select}
+                value={formData.student_id}
+                onChange={(e) =>
+                  setFormData({ ...formData, student_id: e.target.value })
+                }
+                required
               >
-                <option value="all">Show All Course Rosters</option>
-                {courses.map(c => (
-                  <option key={c.id} value={c.id}>{c.code} - {c.name}</option>
+                <option value="">— Choose Student —</option>
+                {students.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name} ({st.student_id || st.email})
+                  </option>
                 ))}
               </select>
             </div>
+            <div style={s.fieldGroup}>
+              <label style={s.label}>Select Course</label>
+              <select
+                style={s.select}
+                value={formData.course_id}
+                onChange={(e) =>
+                  setFormData({ ...formData, course_id: e.target.value })
+                }
+                required
+              >
+                <option value="">— Choose Course —</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} – {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="submit"
+              style={{
+                ...s.btnPrimary,
+                width: "100%",
+                justifyContent: "center",
+              }}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              Confirm Enrollment
+            </button>
+          </form>
+        </div>
+
+        {/* Roster Viewer */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          {/* Filter */}
+          <div
+            style={{
+              background: "var(--bg-surface)",
+              border: "1px solid var(--border-color)",
+              borderRadius: 10,
+              padding: "0.875rem 1rem",
+            }}
+          >
+            <label
+              style={{ ...s.label, marginBottom: "0.5rem", display: "block" }}
+            >
+              Filter by Course
+            </label>
+            <select
+              style={s.select}
+              value={selectedCourseFilter}
+              onChange={(e) => setSelectedCourseFilter(e.target.value)}
+            >
+              <option value="all">All Courses</option>
+              {courses.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.code} – {c.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           {enrollments
-            .filter(item => selectedCourseFilter === 'all' || item.courseId === parseInt(selectedCourseFilter))
-            .map(item => (
-              <div key={item.courseId} className="table-container" style={{ marginBottom: '2rem' }}>
-                <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border-color)', backgroundColor: 'rgba(255,255,255,0.01)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h3 style={{ fontSize: '1rem', fontWeight: 700 }}>
-                    {item.courseCode} - {item.courseName}
-                  </h3>
-                  <span className="badge badge-primary">{item.students.length} Students Enrolled</span>
+            .filter(
+              (item) =>
+                selectedCourseFilter === "all" ||
+                item.courseId === parseInt(selectedCourseFilter),
+            )
+            .map((item) => (
+              <div key={item.courseId} style={s.tableWrap}>
+                <div
+                  style={{
+                    padding: "0.875rem 1.25rem",
+                    borderBottom: "1px solid var(--border-color)",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontWeight: 600,
+                      fontSize: "0.9rem",
+                      color: "#fff",
+                    }}
+                  >
+                    {item.courseCode} – {item.courseName}
+                  </span>
+                  <Badge type="normal">{item.students.length} enrolled</Badge>
                 </div>
-                <table className="table">
+                <table style={s.table}>
                   <thead>
                     <tr>
-                      <th>Student ID</th>
-                      <th>Student Name</th>
-                      <th>Email</th>
-                      <th>Action</th>
+                      {["Student ID", "Name", "Email", "Action"].map((h) => (
+                        <th key={h} style={s.th}>
+                          {h}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
                     {item.students.length === 0 ? (
                       <tr>
-                        <td colSpan="4" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                          No students currently enrolled in this course.
+                        <td colSpan="4">
+                          <EmptyState
+                            icon="👤"
+                            text="No students enrolled in this course."
+                          />
                         </td>
                       </tr>
                     ) : (
-                      item.students.map(student => (
-                        <tr key={student.id}>
-                          <td><span className="counter" style={{ color: 'var(--primary)' }}>{student.student_id || `ID: ${student.id}`}</span></td>
-                          <td style={{ fontWeight: 600, color: '#fff' }}>{student.name}</td>
-                          <td>{student.email}</td>
-                          <td>
-                            <button 
-                              className="btn btn-danger btn-sm" 
-                              onClick={() => handleUnenroll(student.id, item.courseId, student.name, item.courseName)}
+                      item.students.map((st) => (
+                        <tr key={st.id}>
+                          <td style={s.td}>
+                            <span
+                              style={{
+                                fontFamily: "monospace",
+                                fontSize: "0.78rem",
+                                background: "rgba(99,102,241,0.1)",
+                                color: "#a5b4fc",
+                                padding: "2px 7px",
+                                borderRadius: 6,
+                              }}
                             >
+                              {st.student_id || `#${st.id}`}
+                            </span>
+                          </td>
+                          <td style={s.tdStrong}>{st.name}</td>
+                          <td style={s.td}>{st.email}</td>
+                          <td style={s.td}>
+                            <ActionBtn
+                              variant="danger"
+                              onClick={() =>
+                                handleUnenroll(
+                                  st.enrollment_id || st.id,
+                                  st.name,
+                                  item.courseName,
+                                )
+                              }
+                            >
+                              <svg
+                                width="13"
+                                height="13"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <line x1="18" y1="6" x2="6" y2="18" />
+                                <line x1="6" y1="6" x2="18" y2="18" />
+                              </svg>
                               Unenroll
-                            </button>
+                            </ActionBtn>
                           </td>
                         </tr>
                       ))

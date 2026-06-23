@@ -1,4 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
+import {
+  s,
+  Spinner,
+  Toast,
+  Modal,
+  EmptyState,
+  Badge,
+  RefreshBtn,
+} from "./styles";
 
 const AdminApprovals = () => {
   const [pendingRequests, setPendingRequests] = useState([]);
@@ -6,14 +15,13 @@ const AdminApprovals = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  const [filters, setFilters] = useState({
-    role: '',
-    search: '',
-    date_from: '',
-    date_to: '',
+  const [filters, setFilters] = useState({ role: "", search: "" });
+  const [rejectModal, setRejectModal] = useState({
+    isOpen: false,
+    userId: null,
+    userName: "",
   });
-  const [rejectModal, setRejectModal] = useState({ isOpen: false, userId: null, userName: '' });
-  const [rejectReason, setRejectReason] = useState('');
+  const [rejectReason, setRejectReason] = useState("");
 
   useEffect(() => {
     loadData();
@@ -23,226 +31,365 @@ const AdminApprovals = () => {
     try {
       setLoading(true);
       setError(null);
-      
-      // Load pending requests with filters
-      const queryString = new URLSearchParams(
-        Object.entries(filters).filter(([_, v]) => v !== '').reduce((acc, [k, v]) => ({ ...acc, [k]: v }), {})
+      const params = new URLSearchParams(
+        Object.entries(filters).filter(([, v]) => v),
       ).toString();
-      
-      const pendingRes = await fetch(`/api/approvals/pending?${queryString}`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('sms_token')}`,
-        },
-      });
-      
-      const pendingData = await pendingRes.json();
-      setPendingRequests(pendingData.data || []);
-
-      // Load stats
-      const statsRes = await fetch('/api/approvals/stats', {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('sms_token')}`,
-        },
-      });
-      
-      const statsData = await statsRes.json();
-      setStats(statsData.data);
-    } catch (err) {
-      setError('Failed to load approval requests.');
+      const token = localStorage.getItem("sms_token");
+      const headers = { Authorization: `Bearer ${token}` };
+      const [pRes, sRes] = await Promise.all([
+        fetch(`/api/approvals/pending?${params}`, { headers }),
+        fetch("/api/approvals/stats", { headers }),
+      ]);
+      const pData = await pRes.json();
+      const sData = await sRes.json();
+      setPendingRequests(pData.data || []);
+      setStats(sData.data);
+    } catch {
+      setError("Failed to load approval requests.");
     } finally {
       setLoading(false);
     }
   };
 
   const handleApprove = async (userId) => {
-    if (!window.confirm('Are you sure you want to approve this account?')) return;
-    
+    if (!window.confirm("Approve this account?")) return;
     try {
-      setError(null);
-      const res = await fetch('/api/approvals/approve', {
-        method: 'POST',
+      const res = await fetch("/api/approvals/approve", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('sms_token')}`,
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("sms_token")}`,
         },
         body: JSON.stringify({ user_id: userId }),
       });
-      
       const data = await res.json();
-      
       if (data.success) {
-        setSuccess('Account approved successfully!');
+        setSuccess("Account approved!");
         loadData();
-      } else {
-        setError(data.message);
-      }
-    } catch (err) {
-      setError('Failed to approve account.');
+      } else setError(data.message);
+    } catch {
+      setError("Failed to approve account.");
     }
   };
 
   const handleReject = async () => {
     if (!rejectReason.trim()) {
-      setError('Rejection reason is required.');
+      setError("Rejection reason is required.");
       return;
     }
-    
     try {
-      setError(null);
-      const res = await fetch('/api/approvals/reject', {
-        method: 'POST',
+      const res = await fetch("/api/approvals/reject", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('sms_token')}`,
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("sms_token")}`,
         },
-        body: JSON.stringify({ 
-          user_id: rejectModal.userId, 
-          rejection_reason: rejectReason 
+        body: JSON.stringify({
+          user_id: rejectModal.userId,
+          rejection_reason: rejectReason,
         }),
       });
-      
       const data = await res.json();
-      
       if (data.success) {
-        setSuccess('Account rejected successfully.');
-        setRejectModal({ isOpen: false, userId: null, userName: '' });
-        setRejectReason('');
+        setSuccess("Account rejected.");
+        setRejectModal({ isOpen: false, userId: null, userName: "" });
+        setRejectReason("");
         loadData();
-      } else {
-        setError(data.message);
-      }
-    } catch (err) {
-      setError('Failed to reject account.');
+      } else setError(data.message);
+    } catch {
+      setError("Failed to reject account.");
     }
   };
 
-  const handleFilterChange = (e) => {
-    setFilters({ ...filters, [e.target.name]: e.target.value });
-  };
-
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="spinner"></div>
-        <p>Loading approval requests...</p>
-      </div>
-    );
-  }
+  if (loading) return <Spinner text="Loading approval requests…" />;
 
   return (
-    <div>
-      <div className="page-header">
+    <div style={s.page}>
+      <div style={s.pageHeader}>
         <div>
-          <h1>Account Approvals</h1>
-          <p>Manage pending student and teacher account requests</p>
+          <h1 style={s.pageTitle}>Account Approvals</h1>
+          <p style={s.pageSub}>
+            Review and approve pending student & teacher registrations
+          </p>
         </div>
+        <RefreshBtn onClick={loadData} />
       </div>
 
-      {success && <div className="alert alert-success">{success}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      <Toast success={success} error={error} />
 
+      {/* Stats */}
       {stats && (
-        <div className="stats-grid">
-          <div className="stat-card">
-            <div className="stat-label">Pending Requests</div>
-            <div className="stat-value">{stats.total_pending}</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-label">Pending Students</div>
-            <div className="stat-value">{stats.pending_students}</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-label">Pending Teachers</div>
-            <div className="stat-value">{stats.pending_teachers}</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-label">Total Approved</div>
-            <div className="stat-value">{stats.total_approved}</div>
-          </div>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))",
+            gap: "1rem",
+            marginBottom: "1.5rem",
+          }}
+        >
+          {[
+            {
+              label: "Pending",
+              value: stats.total_pending,
+              color: "#D97706",
+              bg: "rgba(217,119,6,0.1)",
+            },
+            {
+              label: "Pending Students",
+              value: stats.pending_students,
+              color: "#0891b2",
+              bg: "rgba(8,145,178,0.1)",
+            },
+            {
+              label: "Pending Teachers",
+              value: stats.pending_teachers,
+              color: "#059669",
+              bg: "rgba(5,150,105,0.1)",
+            },
+            {
+              label: "Total Approved",
+              value: stats.total_approved,
+              color: "#6366f1",
+              bg: "rgba(99,102,241,0.1)",
+            },
+          ].map((item) => (
+            <div
+              key={item.label}
+              style={{
+                background: "var(--bg-surface)",
+                border: "1px solid var(--border-color)",
+                borderRadius: 12,
+                padding: "1.25rem",
+              }}
+            >
+              <p
+                style={{
+                  margin: "0 0 0.4rem",
+                  fontSize: "0.75rem",
+                  color: "var(--text-muted)",
+                  fontWeight: 500,
+                }}
+              >
+                {item.label}
+              </p>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "1.75rem",
+                  fontWeight: 700,
+                  color: item.color,
+                }}
+              >
+                {item.value ?? 0}
+              </p>
+            </div>
+          ))}
         </div>
       )}
 
-      <div className="filter-bar">
-        <input
-          type="text"
-          name="search"
-          placeholder="Search by name or email..."
-          className="form-control"
-          value={filters.search}
-          onChange={handleFilterChange}
-        />
+      {/* Filters */}
+      <div
+        style={{
+          display: "flex",
+          gap: "0.75rem",
+          marginBottom: "1.25rem",
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
+          <svg
+            style={{
+              position: "absolute",
+              left: 10,
+              top: "50%",
+              transform: "translateY(-50%)",
+              color: "var(--text-muted)",
+            }}
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            style={{ ...s.input, paddingLeft: 32 }}
+            placeholder="Search by name or email…"
+            value={filters.search}
+            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+          />
+        </div>
         <select
-          name="role"
-          className="form-select"
+          style={{ ...s.select, width: 160 }}
           value={filters.role}
-          onChange={handleFilterChange}
+          onChange={(e) => setFilters({ ...filters, role: e.target.value })}
         >
           <option value="">All Roles</option>
           <option value="student">Students</option>
           <option value="teacher">Teachers</option>
         </select>
-        <input
-          type="date"
-          name="date_from"
-          className="form-control"
-          value={filters.date_from}
-          onChange={handleFilterChange}
-          placeholder="From"
-        />
-        <input
-          type="date"
-          name="date_to"
-          className="form-control"
-          value={filters.date_to}
-          onChange={handleFilterChange}
-          placeholder="To"
-        />
       </div>
 
-      <div className="table-container">
-        <table className="table">
+      <div style={s.tableWrap}>
+        <table style={s.table}>
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Role</th>
-              <th>Registration Date</th>
-              <th>Actions</th>
+              {["Name", "Email", "Role", "Registered", "Actions"].map((h) => (
+                <th key={h} style={s.th}>
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {pendingRequests.length === 0 ? (
               <tr>
-                <td colSpan="5" style={{ textAlign: 'center', padding: '2rem' }}>
-                  No pending approval requests.
+                <td colSpan="5">
+                  <EmptyState icon="✅" text="No pending approval requests." />
                 </td>
               </tr>
             ) : (
               pendingRequests.map((user) => (
                 <tr key={user.id}>
-                  <td>
-                    <strong>{user.name}</strong>
-                    {user.student_id && <div className="text-sm text-muted">ID: {user.student_id}</div>}
-                  </td>
-                  <td>{user.email}</td>
-                  <td>
-                    <span className={`badge badge-${user.role === 'student' ? 'primary' : 'secondary'}`}>
-                      {user.role}
-                    </span>
-                  </td>
-                  <td>{new Date(user.created_at).toLocaleDateString()}</td>
-                  <td>
-                    <div className="btn-group">
-                      <button
-                        className="btn btn-success btn-sm"
-                        onClick={() => handleApprove(user.id)}
+                  <td style={s.td}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.625rem",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: "50%",
+                          background:
+                            user.role === "student"
+                              ? "rgba(8,145,178,0.15)"
+                              : "rgba(5,150,105,0.15)",
+                          color:
+                            user.role === "student" ? "#38bdf8" : "#34d399",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontWeight: 700,
+                          fontSize: "0.85rem",
+                          flexShrink: 0,
+                        }}
                       >
+                        {(user.name || "?")[0].toUpperCase()}
+                      </div>
+                      <div>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontWeight: 600,
+                            color: "#fff",
+                            fontSize: "0.875rem",
+                          }}
+                        >
+                          {user.name}
+                        </p>
+                        {user.student_id && (
+                          <p
+                            style={{
+                              margin: 0,
+                              fontSize: "0.72rem",
+                              color: "var(--text-muted)",
+                            }}
+                          >
+                            ID: {user.student_id}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                  <td style={s.td}>{user.email}</td>
+                  <td style={s.td}>
+                    <Badge type={user.role === "student" ? "info" : "normal"}>
+                      {user.role}
+                    </Badge>
+                  </td>
+                  <td style={s.td}>
+                    {new Date(user.created_at).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </td>
+                  <td style={s.td}>
+                    <div style={{ display: "flex", gap: "0.5rem" }}>
+                      <button
+                        onClick={() => handleApprove(user.id)}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.3rem",
+                          padding: "0.35rem 0.75rem",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          background: "rgba(16,185,129,0.15)",
+                          color: "#6ee7b7",
+                          border: "1px solid rgba(16,185,129,0.3)",
+                          borderRadius: 6,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
                         Approve
                       </button>
                       <button
-                        className="btn btn-danger btn-sm"
-                        onClick={() => setRejectModal({ isOpen: true, userId: user.id, userName: user.name })}
+                        onClick={() =>
+                          setRejectModal({
+                            isOpen: true,
+                            userId: user.id,
+                            userName: user.name,
+                          })
+                        }
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.3rem",
+                          padding: "0.35rem 0.75rem",
+                          fontSize: "0.78rem",
+                          fontWeight: 600,
+                          background: "rgba(239,68,68,0.12)",
+                          color: "#fca5a5",
+                          border: "1px solid rgba(239,68,68,0.25)",
+                          borderRadius: 6,
+                          cursor: "pointer",
+                        }}
                       >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
                         Reject
                       </button>
                     </div>
@@ -254,43 +401,42 @@ const AdminApprovals = () => {
         </table>
       </div>
 
-      {rejectModal.isOpen && (
-        <div className="modal-overlay">
-          <div className="modal">
-            <div className="modal-header">
-              <h2>Reject Account</h2>
-              <button className="modal-close" onClick={() => setRejectModal({ isOpen: false, userId: null, userName: '' })}>&times;</button>
-            </div>
-            <div className="modal-body">
-              <p>Are you sure you want to reject <strong>{rejectModal.userName}</strong>'s account?</p>
-              <div className="form-group">
-                <label htmlFor="rejectReason">Rejection Reason *</label>
-                <textarea
-                  id="rejectReason"
-                  className="form-control"
-                  rows="4"
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="Please provide a reason for rejection..."
-                  required
-                />
-              </div>
-            </div>
-            <div className="modal-footer">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setRejectModal({ isOpen: false, userId: null, userName: '' })}
-              >
-                Cancel
-              </button>
-              <button type="button" className="btn btn-danger" onClick={handleReject}>
-                Reject Account
-              </button>
-            </div>
-          </div>
+      <Modal
+        isOpen={rejectModal.isOpen}
+        onClose={() =>
+          setRejectModal({ isOpen: false, userId: null, userName: "" })
+        }
+        title={`Reject Account — ${rejectModal.userName}`}
+        footer={
+          <>
+            <button
+              style={s.btnSecondary}
+              onClick={() =>
+                setRejectModal({ isOpen: false, userId: null, userName: "" })
+              }
+            >
+              Cancel
+            </button>
+            <button
+              style={{ ...s.btnPrimary, background: "#DC2626" }}
+              onClick={handleReject}
+            >
+              Reject Account
+            </button>
+          </>
+        }
+      >
+        <div style={s.fieldGroup}>
+          <label style={s.label}>Rejection Reason *</label>
+          <textarea
+            style={{ ...s.textarea, minHeight: 100 }}
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            required
+            placeholder="Provide a reason for rejection…"
+          />
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

@@ -1,20 +1,27 @@
-import { useState, useEffect } from 'react';
-import { announcementsAPI } from '../../services/api';
+import { useState, useEffect } from "react";
+import { announcementsAPI } from "../../services/api";
+import {
+  s,
+  Spinner,
+  Toast,
+  Modal,
+  EmptyState,
+  ActionBtn,
+  RefreshBtn,
+} from "./styles";
 
 const Announcements = () => {
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-
-  // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalType, setModalType] = useState('create');
+  const [modalType, setModalType] = useState("create");
   const [currentAnn, setCurrentAnn] = useState(null);
   const [formData, setFormData] = useState({
-    title: '',
-    content: '',
-    is_pinned: false
+    title: "",
+    content: "",
+    is_pinned: false,
   });
 
   useEffect(() => {
@@ -28,8 +35,8 @@ const Announcements = () => {
       setSuccess(null);
       const res = await announcementsAPI.getAll();
       setAnnouncements(res.data.data);
-    } catch (err) {
-      setError('Failed to fetch announcements.');
+    } catch {
+      setError("Failed to fetch announcements.");
     } finally {
       setLoading(false);
     }
@@ -40,213 +47,330 @@ const Announcements = () => {
     setCurrentAnn(ann);
     setError(null);
     setSuccess(null);
-
-    if (type === 'edit' && ann) {
-      setFormData({
-        title: ann.title,
-        content: ann.content,
-        is_pinned: !!ann.is_pinned
-      });
-    } else {
-      setFormData({
-        title: '',
-        content: '',
-        is_pinned: false
-      });
-    }
+    setFormData(
+      type === "edit" && ann
+        ? { title: ann.title, content: ann.content, is_pinned: !!ann.is_pinned }
+        : { title: "", content: "", is_pinned: false },
+    );
     setIsModalOpen(true);
-  };
-
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-    setCurrentAnn(null);
-  };
-
-  const handleChange = (e) => {
-    const val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-    setFormData({
-      ...formData,
-      [e.target.name]: val
-    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
     try {
-      if (modalType === 'create') {
+      if (modalType === "create") {
         await announcementsAPI.create(formData);
-        setSuccess('Announcement posted successfully!');
+        setSuccess("Announcement posted!");
       } else {
         await announcementsAPI.update(currentAnn.id, formData);
-        setSuccess('Announcement updated successfully!');
+        setSuccess("Announcement updated!");
       }
-      handleCloseModal();
+      setIsModalOpen(false);
       loadAnnouncements();
     } catch (err) {
-      setError(err.response?.data?.message || 'Operation failed.');
+      setError(err.response?.data?.message || "Operation failed.");
     }
   };
 
   const handleDelete = async (id, title) => {
-    if (window.confirm(`Are you sure you want to delete the announcement: "${title}"?`)) {
-      try {
-        await announcementsAPI.delete(id);
-        setSuccess('Announcement deleted successfully!');
-        loadAnnouncements();
-      } catch (err) {
-        setError('Failed to delete announcement.');
-      }
+    if (!window.confirm(`Delete "${title}"?`)) return;
+    try {
+      await announcementsAPI.delete(id);
+      setSuccess("Deleted.");
+      loadAnnouncements();
+    } catch {
+      setError("Failed to delete.");
     }
   };
 
   const handleTogglePin = async (id, isPinned) => {
     try {
-      if (isPinned) {
-        await announcementsAPI.unpin(id);
-      } else {
-        await announcementsAPI.pin(id);
-      }
+      if (isPinned) await announcementsAPI.unpin(id);
+      else await announcementsAPI.pin(id);
       loadAnnouncements();
-    } catch (err) {
-      setError('Failed to change pinned status.');
+    } catch {
+      setError("Failed to update pin status.");
     }
   };
 
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="spinner"></div>
-        <p>Loading announcements...</p>
-      </div>
-    );
-  }
+  if (loading) return <Spinner text="Loading announcements…" />;
 
   return (
-    <div>
-      <div className="page-header">
+    <div style={s.page}>
+      <div style={s.pageHeader}>
         <div>
-          <h1>Announcements Broadcast</h1>
-          <p>Send notifications and pin alerts for student/faculty dashboards</p>
+          <h1 style={s.pageTitle}>Announcements</h1>
+          <p style={s.pageSub}>Broadcast alerts and pin important notices</p>
         </div>
-        <button className="btn btn-primary" onClick={() => handleOpenModal('create')}>
-          📢 Post Announcement
-        </button>
+        <div style={{ display: "flex", gap: "0.75rem" }}>
+          <RefreshBtn onClick={loadAnnouncements} />
+          <button
+            style={s.btnPrimary}
+            onClick={() => handleOpenModal("create")}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            Post Announcement
+          </button>
+        </div>
       </div>
 
-      {success && <div className="alert alert-success">{success}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      <Toast success={success} error={error} />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        {announcements.length === 0 ? (
-          <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-            <p className="text-muted">No announcements posted yet.</p>
-          </div>
-        ) : (
-          announcements.map(ann => (
-            <div key={ann.id} className="card" style={{ borderColor: ann.is_pinned ? 'rgba(99, 102, 241, 0.4)' : '' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', marginBottom: '0.75rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                  {ann.is_pinned && <span className="badge badge-danger">📌 Pinned</span>}
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#fff', margin: 0 }}>{ann.title}</h3>
+      {announcements.length === 0 ? (
+        <EmptyState icon="📢" text="No announcements posted yet." />
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          {announcements.map((ann) => (
+            <div
+              key={ann.id}
+              style={{
+                background: "var(--bg-surface)",
+                border: `1px solid ${ann.is_pinned ? "rgba(99,102,241,0.5)" : "var(--border-color)"}`,
+                borderRadius: 12,
+                overflow: "hidden",
+                boxShadow: ann.is_pinned
+                  ? "0 0 0 1px rgba(99,102,241,0.2)"
+                  : "none",
+              }}
+            >
+              {/* Pin stripe */}
+              {ann.is_pinned && (
+                <div
+                  style={{
+                    height: 3,
+                    background: "linear-gradient(90deg,#6366f1,#a855f7)",
+                  }}
+                />
+              )}
+              <div style={{ padding: "1.25rem 1.5rem" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: "1rem",
+                    marginBottom: "0.875rem",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.75rem",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    {ann.is_pinned && (
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          fontSize: "0.72rem",
+                          fontWeight: 600,
+                          background: "rgba(99,102,241,0.15)",
+                          color: "#a5b4fc",
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          border: "1px solid rgba(99,102,241,0.3)",
+                        }}
+                      >
+                        📌 Pinned
+                      </span>
+                    )}
+                    <h3
+                      style={{
+                        margin: 0,
+                        fontSize: "1rem",
+                        fontWeight: 600,
+                        color: "#fff",
+                      }}
+                    >
+                      {ann.title}
+                    </h3>
+                  </div>
+                  <div
+                    style={{ display: "flex", gap: "0.5rem", flexShrink: 0 }}
+                  >
+                    <button
+                      onClick={() => handleTogglePin(ann.id, ann.is_pinned)}
+                      style={{
+                        ...s.btnSecondary,
+                        padding: "0.35rem 0.75rem",
+                        fontSize: "0.78rem",
+                      }}
+                    >
+                      {ann.is_pinned ? "Unpin" : "📌 Pin"}
+                    </button>
+                    <ActionBtn onClick={() => handleOpenModal("edit", ann)}>
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                      </svg>
+                      Edit
+                    </ActionBtn>
+                    <ActionBtn
+                      variant="danger"
+                      onClick={() => handleDelete(ann.id, ann.title)}
+                    >
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                      </svg>
+                      Delete
+                    </ActionBtn>
+                  </div>
                 </div>
-                <div className="actions-menu">
-                  <button 
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => handleTogglePin(ann.id, ann.is_pinned)}
-                    title={ann.is_pinned ? 'Unpin Announcement' : 'Pin Announcement'}
-                  >
-                    {ann.is_pinned ? '📍 Unpin' : '📌 Pin'}
-                  </button>
-                  <button 
-                    className="btn btn-secondary btn-sm" 
-                    onClick={() => handleOpenModal('edit', ann)}
-                  >
-                    ✏️ Edit
-                  </button>
-                  <button 
-                    className="btn btn-danger btn-sm" 
-                    onClick={() => handleDelete(ann.id, ann.title)}
-                  >
-                    🗑️ Delete
-                  </button>
+                <p
+                  style={{
+                    margin: "0 0 1rem",
+                    fontSize: "0.9rem",
+                    color: "var(--text-secondary)",
+                    lineHeight: 1.65,
+                    whiteSpace: "pre-wrap",
+                  }}
+                >
+                  {ann.content}
+                </p>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: "0.75rem",
+                    color: "var(--text-muted)",
+                    borderTop: "1px solid var(--border-color)",
+                    paddingTop: "0.75rem",
+                  }}
+                >
+                  <span>
+                    By{" "}
+                    <strong style={{ color: "var(--text-secondary)" }}>
+                      {ann.author_name || "Admin"}
+                    </strong>
+                  </span>
+                  <span>
+                    {ann.created_at
+                      ? new Date(ann.created_at).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })
+                      : ""}
+                  </span>
                 </div>
-              </div>
-              
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', whiteSpace: 'pre-wrap', marginBottom: '1.25rem' }}>
-                {ann.content}
-              </p>
-
-              <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between', fontSize: '0.775rem', color: 'var(--text-muted)' }}>
-                <span>Posted by: <strong style={{ color: 'var(--text-secondary)' }}>{ann.author_name}</strong></span>
-                <span>Date: {ann.created_at}</span>
               </div>
             </div>
-          ))
-        )}
-      </div>
-
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal">
-            <div className="modal-header">
-              <h2>{modalType === 'create' ? 'Post New Announcement' : 'Edit Announcement'}</h2>
-              <button className="modal-close" onClick={handleCloseModal}>&times;</button>
-            </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                <div className="form-group">
-                  <label htmlFor="title">Broadcast Title</label>
-                  <input 
-                    type="text" 
-                    id="title" 
-                    name="title" 
-                    className="form-control" 
-                    value={formData.title} 
-                    onChange={handleChange} 
-                    required 
-                    placeholder="e.g. Midterm Grades and Course Registrations"
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="content">Announcement Message</label>
-                  <textarea 
-                    id="content" 
-                    name="content" 
-                    className="form-textarea" 
-                    rows={6}
-                    value={formData.content} 
-                    onChange={handleChange} 
-                    required 
-                    placeholder="Type the message details here..."
-                  />
-                </div>
-
-                <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '1rem' }}>
-                  <input 
-                    type="checkbox" 
-                    id="is_pinned" 
-                    name="is_pinned" 
-                    checked={formData.is_pinned} 
-                    onChange={handleChange}
-                    style={{ width: '18px', height: '18px', cursor: 'pointer' }}
-                  />
-                  <label htmlFor="is_pinned" style={{ marginBottom: 0, cursor: 'pointer' }}>Pin this announcement to the top of all dashboards</label>
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={handleCloseModal}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  {modalType === 'create' ? 'Broadcast' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
-          </div>
+          ))}
         </div>
       )}
+
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={
+          modalType === "create" ? "Post Announcement" : "Edit Announcement"
+        }
+        footer={
+          <>
+            <button
+              style={s.btnSecondary}
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancel
+            </button>
+            <button style={s.btnPrimary} form="ann-form" type="submit">
+              {modalType === "create" ? "Post" : "Save Changes"}
+            </button>
+          </>
+        }
+      >
+        <form id="ann-form" onSubmit={handleSubmit}>
+          <div style={s.fieldGroup}>
+            <label style={s.label}>Title</label>
+            <input
+              style={s.input}
+              value={formData.title}
+              onChange={(e) =>
+                setFormData({ ...formData, title: e.target.value })
+              }
+              required
+              placeholder="e.g. Midterm Exam Schedule"
+            />
+          </div>
+          <div style={s.fieldGroup}>
+            <label style={s.label}>Message</label>
+            <textarea
+              style={{ ...s.textarea, minHeight: 120 }}
+              value={formData.content}
+              onChange={(e) =>
+                setFormData({ ...formData, content: e.target.value })
+              }
+              required
+              placeholder="Announcement content…"
+            />
+          </div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.625rem",
+              marginTop: "0.5rem",
+            }}
+          >
+            <input
+              type="checkbox"
+              id="is_pinned"
+              checked={formData.is_pinned}
+              onChange={(e) =>
+                setFormData({ ...formData, is_pinned: e.target.checked })
+              }
+              style={{
+                width: 16,
+                height: 16,
+                cursor: "pointer",
+                accentColor: "#6366f1",
+              }}
+            />
+            <label
+              htmlFor="is_pinned"
+              style={{ ...s.label, margin: 0, cursor: "pointer" }}
+            >
+              Pin to top of all dashboards
+            </label>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

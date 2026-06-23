@@ -1,5 +1,15 @@
-import { useState, useEffect } from 'react';
-import { coursesAPI, departmentsAPI, usersAPI } from '../../services/api';
+import { useState, useEffect } from "react";
+import { coursesAPI, departmentsAPI, usersAPI } from "../../services/api";
+import {
+  s,
+  Spinner,
+  Toast,
+  Modal,
+  EmptyState,
+  Badge,
+  ActionBtn,
+  RefreshBtn,
+} from "./styles";
 
 const Courses = () => {
   const [courses, setCourses] = useState([]);
@@ -8,18 +18,16 @@ const Courses = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-
-  // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalType, setModalType] = useState('create');
+  const [modalType, setModalType] = useState("create");
   const [currentCourse, setCurrentCourse] = useState(null);
   const [formData, setFormData] = useState({
-    name: '',
-    code: '',
-    department_id: '',
-    teacher_id: '',
-    credits: '3',
-    description: ''
+    name: "",
+    code: "",
+    department_id: "",
+    teacher_id: "",
+    credits: "3",
+    description: "",
   });
 
   useEffect(() => {
@@ -30,17 +38,16 @@ const Courses = () => {
     try {
       setLoading(true);
       setError(null);
-      setSuccess(null);
-      const [coursesRes, deptsRes, usersRes] = await Promise.all([
+      const [cRes, dRes, uRes] = await Promise.all([
         coursesAPI.getAll(),
         departmentsAPI.getAll(),
-        usersAPI.getAll({ role: 'teacher' })
+        usersAPI.getAll({ role: "teacher" }),
       ]);
-      setCourses(coursesRes.data.data);
-      setDepartments(deptsRes.data.data);
-      setTeachers(usersRes.data.data);
-    } catch (err) {
-      setError('Failed to load courses data.');
+      setCourses(cRes.data.data);
+      setDepartments(dRes.data.data);
+      setTeachers(uRes.data.data);
+    } catch {
+      setError("Failed to load courses data.");
     } finally {
       setLoading(false);
     }
@@ -50,135 +57,284 @@ const Courses = () => {
     setModalType(type);
     setCurrentCourse(course);
     setError(null);
-    setSuccess(null);
-
-    if (type === 'edit' && course) {
-      setFormData({
-        name: course.name,
-        code: course.code,
-        department_id: course.department_id || '',
-        teacher_id: course.teacher_id || '',
-        credits: course.credits || '3',
-        description: course.description || ''
-      });
-    } else {
-      setFormData({
-        name: '',
-        code: '',
-        department_id: departments[0]?.id || '',
-        teacher_id: teachers[0]?.id || '',
-        credits: '3',
-        description: ''
-      });
-    }
+    setFormData(
+      type === "edit" && course
+        ? {
+            name: course.name,
+            code: course.code,
+            department_id: course.department_id || "",
+            teacher_id: course.teacher_id || "",
+            credits: course.credits || "3",
+            description: course.description || "",
+          }
+        : {
+            name: "",
+            code: "",
+            department_id: departments[0]?.id || "",
+            teacher_id: teachers[0]?.id || "",
+            credits: "3",
+            description: "",
+          },
+    );
     setIsModalOpen(true);
-  };
-
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-    setCurrentCourse(null);
-  };
-
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
     try {
-      if (modalType === 'create') {
+      if (modalType === "create") {
         await coursesAPI.create(formData);
-        setSuccess('Course created successfully!');
+        setSuccess("Course created successfully!");
       } else {
         await coursesAPI.update(currentCourse.id, formData);
-        setSuccess('Course updated successfully!');
+        setSuccess("Course updated successfully!");
       }
-      handleCloseModal();
+      setIsModalOpen(false);
       loadData();
     } catch (err) {
-      setError(err.response?.data?.message || 'Operation failed.');
+      setError(err.response?.data?.message || "Operation failed.");
     }
   };
 
   const handleDelete = async (id, name) => {
-    if (window.confirm(`Are you sure you want to delete course ${name}?`)) {
-      try {
-        await coursesAPI.delete(id);
-        setSuccess('Course deleted successfully!');
-        loadData();
-      } catch (err) {
-        setError('Failed to delete course.');
-      }
+    if (!window.confirm(`Delete course "${name}"?`)) return;
+    try {
+      await coursesAPI.delete(id);
+      setSuccess("Course deleted.");
+      loadData();
+    } catch {
+      setError("Failed to delete course.");
     }
   };
 
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="spinner"></div>
-        <p>Loading course catalogue...</p>
-      </div>
-    );
-  }
+  const creditColors = {
+    1: "default",
+    2: "info",
+    3: "normal",
+    4: "warning",
+    5: "high",
+    6: "danger",
+  };
+
+  if (loading) return <Spinner text="Loading course catalogue…" />;
 
   return (
-    <div>
-      <div className="page-header">
+    <div style={s.page}>
+      <div style={s.pageHeader}>
         <div>
-          <h1>Courses Management</h1>
-          <p>Maintain the official curriculum registry and instructors</p>
+          <h1 style={s.pageTitle}>Courses Management</h1>
+          <p style={s.pageSub}>
+            Maintain the official curriculum registry and instructors
+          </p>
         </div>
-        <button className="btn btn-primary" onClick={() => handleOpenModal('create')}>
-          📚 Add New Course
-        </button>
+        <div style={{ display: "flex", gap: "0.75rem" }}>
+          <RefreshBtn onClick={loadData} />
+          <button
+            style={s.btnPrimary}
+            onClick={() => handleOpenModal("create")}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            Add Course
+          </button>
+        </div>
       </div>
 
-      {success && <div className="alert alert-success">{success}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      <Toast success={success} error={error} />
 
-      <div className="table-container">
-        <table className="table">
+      {/* Summary pills */}
+      <div
+        style={{
+          display: "flex",
+          gap: "0.75rem",
+          marginBottom: "1.25rem",
+          flexWrap: "wrap",
+        }}
+      >
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #E5E7EB",
+            borderRadius: "10px",
+            padding: "0.5rem 1rem",
+            fontSize: "0.82rem",
+            color: "#374151",
+          }}
+        >
+          <span
+            style={{ fontWeight: 700, color: "#4F46E5", marginRight: "4px" }}
+          >
+            {courses.length}
+          </span>{" "}
+          courses total
+        </div>
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #E5E7EB",
+            borderRadius: "10px",
+            padding: "0.5rem 1rem",
+            fontSize: "0.82rem",
+            color: "#374151",
+          }}
+        >
+          <span
+            style={{ fontWeight: 700, color: "#059669", marginRight: "4px" }}
+          >
+            {teachers.length}
+          </span>{" "}
+          instructors
+        </div>
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #E5E7EB",
+            borderRadius: "10px",
+            padding: "0.5rem 1rem",
+            fontSize: "0.82rem",
+            color: "#374151",
+          }}
+        >
+          <span
+            style={{ fontWeight: 700, color: "#7C3AED", marginRight: "4px" }}
+          >
+            {departments.length}
+          </span>{" "}
+          departments
+        </div>
+      </div>
+
+      <div style={s.tableWrap}>
+        <table style={s.table}>
           <thead>
             <tr>
-              <th>Code</th>
-              <th>Course Name</th>
-              <th>Credits</th>
-              <th>Department</th>
-              <th>Instructor</th>
-              <th>Actions</th>
+              {[
+                "Code",
+                "Course Name",
+                "Credits",
+                "Department",
+                "Instructor",
+                "Actions",
+              ].map((h) => (
+                <th key={h} style={s.th}>
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {courses.length === 0 ? (
               <tr>
-                <td colSpan="6" style={{ textAlign: 'center', padding: '2rem' }}>No courses created yet.</td>
+                <td colSpan="6">
+                  <EmptyState
+                    icon="📚"
+                    text="No courses created yet. Add your first course."
+                  />
+                </td>
               </tr>
             ) : (
-              courses.map(course => (
-                <tr key={course.id}>
-                  <td style={{ fontWeight: 700, color: 'var(--primary)' }}>{course.code}</td>
-                  <td style={{ fontWeight: 600, color: '#fff' }}>{course.name}</td>
-                  <td><span className="counter">{course.credits} Credits</span></td>
-                  <td>{course.department_code}</td>
-                  <td style={{ color: '#fff' }}>{course.teacher_name}</td>
-                  <td>
-                    <div className="actions-menu">
-                      <button 
-                        className="btn btn-secondary btn-sm" 
-                        onClick={() => handleOpenModal('edit', course)}
+              courses.map((c) => (
+                <tr key={c.id}>
+                  <td style={s.td}>
+                    <span
+                      style={{
+                        fontFamily: "monospace",
+                        fontSize: "0.8rem",
+                        fontWeight: 700,
+                        background: "#EEF2FF",
+                        color: "#4F46E5",
+                        padding: "2px 8px",
+                        borderRadius: "6px",
+                      }}
+                    >
+                      {c.code}
+                    </span>
+                  </td>
+                  <td style={s.tdStrong}>{c.name}</td>
+                  <td style={s.td}>
+                    <Badge type={creditColors[c.credits] || "default"}>
+                      {c.credits} cr
+                    </Badge>
+                  </td>
+                  <td style={s.td}>
+                    {c.department_code || (
+                      <span style={{ color: "#D1D5DB" }}>—</span>
+                    )}
+                  </td>
+                  <td style={s.td}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "7px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          ...s.avatar,
+                          width: "26px",
+                          height: "26px",
+                          fontSize: "0.7rem",
+                          background: "#ECFDF5",
+                          color: "#059669",
+                        }}
                       >
-                        ✏️ Edit
-                      </button>
-                      <button 
-                        className="btn btn-danger btn-sm" 
-                        onClick={() => handleDelete(course.id, course.name)}
+                        {(c.teacher_name || "?")[0]}
+                      </div>
+                      {c.teacher_name || (
+                        <span style={{ color: "#D1D5DB" }}>Unassigned</span>
+                      )}
+                    </div>
+                  </td>
+                  <td style={s.td}>
+                    <div style={s.actions}>
+                      <ActionBtn onClick={() => handleOpenModal("edit", c)}>
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                        </svg>
+                        Edit
+                      </ActionBtn>
+                      <ActionBtn
+                        variant="danger"
+                        onClick={() => handleDelete(c.id, c.name)}
                       >
-                        🗑️ Delete
-                      </button>
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        </svg>
+                        Delete
+                      </ActionBtn>
                     </div>
                   </td>
                 </tr>
@@ -188,118 +344,118 @@ const Courses = () => {
         </table>
       </div>
 
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal">
-            <div className="modal-header">
-              <h2>{modalType === 'create' ? 'Create New Course' : 'Edit Course Details'}</h2>
-              <button className="modal-close" onClick={handleCloseModal}>&times;</button>
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={
+          modalType === "create" ? "Create New Course" : "Edit Course Details"
+        }
+        footer={
+          <>
+            <button
+              style={s.btnSecondary}
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancel
+            </button>
+            <button style={s.btnPrimary} form="course-form" type="submit">
+              {modalType === "create" ? "Create Course" : "Save Changes"}
+            </button>
+          </>
+        }
+      >
+        <form id="course-form" onSubmit={handleSubmit}>
+          <div style={s.formRow}>
+            <div style={s.fieldGroup}>
+              <label style={s.label}>Course Title</label>
+              <input
+                style={s.input}
+                value={formData.name}
+                onChange={(e) =>
+                  setFormData({ ...formData, name: e.target.value })
+                }
+                required
+                placeholder="e.g. Introduction to Algorithms"
+              />
             </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="name">Course Title</label>
-                    <input 
-                      type="text" 
-                      id="name" 
-                      name="name" 
-                      className="form-control" 
-                      value={formData.name} 
-                      onChange={handleChange} 
-                      required 
-                      placeholder="e.g. Introduction to Algorithms"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="code">Course Code</label>
-                    <input 
-                      type="text" 
-                      id="code" 
-                      name="code" 
-                      className="form-control" 
-                      value={formData.code} 
-                      onChange={handleChange} 
-                      required 
-                      placeholder="e.g. CSE220"
-                    />
-                  </div>
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="department_id">Academic Department</label>
-                    <select 
-                      id="department_id" 
-                      name="department_id" 
-                      className="form-select" 
-                      value={formData.department_id} 
-                      onChange={handleChange}
-                      required
-                    >
-                      <option value="">Select Department</option>
-                      {departments.map(d => (
-                        <option key={d.id} value={d.id}>{d.name} ({d.code})</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="teacher_id">Course Instructor</label>
-                    <select 
-                      id="teacher_id" 
-                      name="teacher_id" 
-                      className="form-select" 
-                      value={formData.teacher_id} 
-                      onChange={handleChange}
-                      required
-                    >
-                      <option value="">Select Instructor</option>
-                      {teachers.map(t => (
-                        <option key={t.id} value={t.id}>{t.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="credits">Course Credits (Hours)</label>
-                  <input 
-                    type="number" 
-                    id="credits" 
-                    name="credits" 
-                    className="form-control" 
-                    min="1" 
-                    max="6" 
-                    value={formData.credits} 
-                    onChange={handleChange} 
-                    required 
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="description">Syllabus Overview</label>
-                  <textarea 
-                    id="description" 
-                    name="description" 
-                    className="form-textarea" 
-                    value={formData.description} 
-                    onChange={handleChange} 
-                    placeholder="Provide a brief course description..."
-                  />
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={handleCloseModal}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  {modalType === 'create' ? 'Create' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
+            <div style={s.fieldGroup}>
+              <label style={s.label}>Course Code</label>
+              <input
+                style={s.input}
+                value={formData.code}
+                onChange={(e) =>
+                  setFormData({ ...formData, code: e.target.value })
+                }
+                required
+                placeholder="e.g. CSE220"
+              />
+            </div>
           </div>
-        </div>
-      )}
+          <div style={s.formRow}>
+            <div style={s.fieldGroup}>
+              <label style={s.label}>Department</label>
+              <select
+                style={s.select}
+                value={formData.department_id}
+                onChange={(e) =>
+                  setFormData({ ...formData, department_id: e.target.value })
+                }
+                required
+              >
+                <option value="">Select Department</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div style={s.fieldGroup}>
+              <label style={s.label}>Instructor</label>
+              <select
+                style={s.select}
+                value={formData.teacher_id}
+                onChange={(e) =>
+                  setFormData({ ...formData, teacher_id: e.target.value })
+                }
+                required
+              >
+                <option value="">Select Instructor</option>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div style={s.fieldGroup}>
+            <label style={s.label}>Credits</label>
+            <input
+              type="number"
+              style={s.input}
+              min="1"
+              max="6"
+              value={formData.credits}
+              onChange={(e) =>
+                setFormData({ ...formData, credits: e.target.value })
+              }
+              required
+            />
+          </div>
+          <div style={s.fieldGroup}>
+            <label style={s.label}>Syllabus Overview</label>
+            <textarea
+              style={s.textarea}
+              value={formData.description}
+              onChange={(e) =>
+                setFormData({ ...formData, description: e.target.value })
+              }
+              placeholder="Brief course description…"
+            />
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

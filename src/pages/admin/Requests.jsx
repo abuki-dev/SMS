@@ -1,5 +1,38 @@
-import { useState, useEffect } from 'react';
-import { requestsAPI, usersAPI } from '../../services/api';
+import { useState, useEffect } from "react";
+import { requestsAPI, usersAPI } from "../../services/api";
+import {
+  s,
+  Spinner,
+  Toast,
+  Modal,
+  EmptyState,
+  Badge,
+  ActionBtn,
+  RefreshBtn,
+} from "./styles";
+
+const PRIORITY_STYLE = {
+  urgent: {
+    bg: "rgba(239,68,68,0.12)",
+    color: "#fca5a5",
+    border: "rgba(239,68,68,0.3)",
+  },
+  high: {
+    bg: "rgba(245,158,11,0.12)",
+    color: "#fde047",
+    border: "rgba(245,158,11,0.3)",
+  },
+  normal: {
+    bg: "rgba(99,102,241,0.12)",
+    color: "#a5b4fc",
+    border: "rgba(99,102,241,0.3)",
+  },
+  low: {
+    bg: "rgba(107,114,128,0.12)",
+    color: "#9ca3af",
+    border: "rgba(107,114,128,0.3)",
+  },
+};
 
 const AdminRequests = () => {
   const [requests, setRequests] = useState([]);
@@ -9,13 +42,13 @@ const AdminRequests = () => {
   const [success, setSuccess] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    type: 'general',
-    target_role: 'student',
-    target_user_id: '',
-    priority: 'normal',
-    due_date: '',
+    title: "",
+    description: "",
+    type: "general",
+    target_role: "student",
+    target_user_id: "",
+    priority: "normal",
+    due_date: "",
   });
 
   useEffect(() => {
@@ -26,57 +59,54 @@ const AdminRequests = () => {
     try {
       setLoading(true);
       setError(null);
-      const [reqRes, usersRes] = await Promise.all([
+      const [rRes, uRes] = await Promise.all([
         requestsAPI.getAll(),
         usersAPI.getAll(),
       ]);
-      setRequests(reqRes.data.data || []);
-      setUsers(usersRes.data.data || []);
-    } catch (err) {
-      setError('Failed to load requests.');
+      setRequests(rRes.data.data || []);
+      setUsers(uRes.data.data || []);
+    } catch {
+      setError("Failed to load requests.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError(null);
     try {
-      setError(null);
-      const payload = {
+      await requestsAPI.create({
         ...formData,
-        target_user_id: formData.target_user_id ? parseInt(formData.target_user_id, 10) : null,
-      };
-      await requestsAPI.create(payload);
-      setSuccess('Request sent successfully!');
+        target_user_id: formData.target_user_id
+          ? parseInt(formData.target_user_id)
+          : null,
+      });
+      setSuccess("Request sent!");
       setIsModalOpen(false);
       setFormData({
-        title: '',
-        description: '',
-        type: 'general',
-        target_role: 'student',
-        target_user_id: '',
-        priority: 'normal',
-        due_date: '',
+        title: "",
+        description: "",
+        type: "general",
+        target_role: "student",
+        target_user_id: "",
+        priority: "normal",
+        due_date: "",
       });
       loadData();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create request.');
+      setError(err.response?.data?.message || "Failed to create request.");
     }
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this request?')) return;
+    if (!window.confirm("Delete this request?")) return;
     try {
       await requestsAPI.delete(id);
-      setSuccess('Request deleted.');
+      setSuccess("Deleted.");
       loadData();
-    } catch (err) {
-      setError('Failed to delete request.');
+    } catch {
+      setError("Failed to delete.");
     }
   };
 
@@ -84,159 +114,304 @@ const AdminRequests = () => {
     try {
       await requestsAPI.updateStatus(id, status);
       loadData();
-    } catch (err) {
-      setError('Failed to update status.');
+    } catch {
+      setError("Failed to update status.");
     }
   };
 
   const filteredUsers = users.filter((u) => u.role === formData.target_role);
 
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="spinner"></div>
-        <p>Loading requests...</p>
-      </div>
-    );
-  }
+  if (loading) return <Spinner text="Loading requests…" />;
 
   return (
-    <div>
-      <div className="page-header">
+    <div style={s.page}>
+      <div style={s.pageHeader}>
         <div>
-          <h1>Requests</h1>
-          <p>Send tasks and requests to students and teachers</p>
+          <h1 style={s.pageTitle}>Requests</h1>
+          <p style={s.pageSub}>
+            Send tasks and requests to students and teachers
+          </p>
         </div>
-        <button className="btn btn-primary" onClick={() => setIsModalOpen(true)}>
-          + New Request
-        </button>
+        <div style={{ display: "flex", gap: "0.75rem" }}>
+          <RefreshBtn onClick={loadData} />
+          <button style={s.btnPrimary} onClick={() => setIsModalOpen(true)}>
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            New Request
+          </button>
+        </div>
       </div>
 
-      {success && <div className="alert alert-success">{success}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      <Toast success={success} error={error} />
 
-      <div className="table-container">
-        <table className="table">
+      <div style={s.tableWrap}>
+        <table style={s.table}>
           <thead>
             <tr>
-              <th>Title</th>
-              <th>Target</th>
-              <th>Priority</th>
-              <th>Due Date</th>
-              <th>Status</th>
-              <th>Actions</th>
+              {[
+                "Title",
+                "Target",
+                "Priority",
+                "Due Date",
+                "Status",
+                "Actions",
+              ].map((h) => (
+                <th key={h} style={s.th}>
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {requests.length === 0 ? (
               <tr>
-                <td colSpan="6" style={{ textAlign: 'center', padding: '2rem' }}>
-                  No requests yet. Create one to notify students or teachers.
+                <td colSpan="6">
+                  <EmptyState
+                    icon="📋"
+                    text="No requests yet. Create one to notify users."
+                  />
                 </td>
               </tr>
             ) : (
-              requests.map((req) => (
-                <tr key={req.id}>
-                  <td>
-                    <strong>{req.title}</strong>
-                    <p className="text-sm text-muted">{req.description?.slice(0, 80)}...</p>
-                  </td>
-                  <td>
-                    <span className="badge badge-primary">{req.target_role}</span>
-                    {req.target_user_name && (
-                      <span className="text-sm"> → {req.target_user_name}</span>
-                    )}
-                  </td>
-                  <td>
-                    <span className={`badge badge-${req.priority === 'urgent' || req.priority === 'high' ? 'danger' : 'warning'}`}>
-                      {req.priority}
-                    </span>
-                  </td>
-                  <td>{req.due_date ? new Date(req.due_date).toLocaleDateString() : '—'}</td>
-                  <td>
-                    <select
-                      className="form-select"
-                      value={req.status}
-                      onChange={(e) => handleStatusChange(req.id, e.target.value)}
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="completed">Completed</option>
-                      <option value="declined">Declined</option>
-                    </select>
-                  </td>
-                  <td>
-                    <button className="btn btn-danger btn-sm" onClick={() => handleDelete(req.id)}>
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))
+              requests.map((req) => {
+                const pc =
+                  PRIORITY_STYLE[req.priority] || PRIORITY_STYLE.normal;
+                return (
+                  <tr key={req.id}>
+                    <td style={s.td}>
+                      <p
+                        style={{
+                          margin: "0 0 2px",
+                          fontWeight: 600,
+                          color: "#fff",
+                          fontSize: "0.875rem",
+                        }}
+                      >
+                        {req.title}
+                      </p>
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: "0.75rem",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        {req.description?.slice(0, 60)}…
+                      </p>
+                    </td>
+                    <td style={s.td}>
+                      <Badge type="info">{req.target_role}</Badge>
+                      {req.target_user_name && (
+                        <span
+                          style={{
+                            marginLeft: 6,
+                            fontSize: "0.75rem",
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          → {req.target_user_name}
+                        </span>
+                      )}
+                    </td>
+                    <td style={s.td}>
+                      <span
+                        style={{
+                          display: "inline-block",
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          fontSize: "0.72rem",
+                          fontWeight: 600,
+                          background: pc.bg,
+                          color: pc.color,
+                          border: `1px solid ${pc.border}`,
+                        }}
+                      >
+                        {req.priority}
+                      </span>
+                    </td>
+                    <td style={s.td}>
+                      {req.due_date ? (
+                        new Date(req.due_date).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })
+                      ) : (
+                        <span style={{ color: "var(--text-muted)" }}>—</span>
+                      )}
+                    </td>
+                    <td style={s.td}>
+                      <select
+                        value={req.status}
+                        onChange={(e) =>
+                          handleStatusChange(req.id, e.target.value)
+                        }
+                        style={{
+                          ...s.select,
+                          padding: "0.3rem 0.6rem",
+                          fontSize: "0.78rem",
+                          width: "auto",
+                        }}
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="completed">Completed</option>
+                        <option value="declined">Declined</option>
+                      </select>
+                    </td>
+                    <td style={s.td}>
+                      <ActionBtn
+                        variant="danger"
+                        onClick={() => handleDelete(req.id)}
+                      >
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        </svg>
+                        Delete
+                      </ActionBtn>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
       </div>
 
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal">
-            <div className="modal-header">
-              <h2>Send New Request</h2>
-              <button className="modal-close" onClick={() => setIsModalOpen(false)}>&times;</button>
-            </div>
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                <div className="form-group">
-                  <label htmlFor="title">Title</label>
-                  <input id="title" name="title" className="form-control" value={formData.title} onChange={handleChange} required />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="description">Description</label>
-                  <textarea id="description" name="description" className="form-control" rows="4" value={formData.description} onChange={handleChange} required />
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="target_role">Send To</label>
-                    <select id="target_role" name="target_role" className="form-select" value={formData.target_role} onChange={handleChange}>
-                      <option value="student">All Students</option>
-                      <option value="teacher">All Teachers</option>
-                      <option value="all">Everyone</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="target_user_id">Specific User (optional)</label>
-                    <select id="target_user_id" name="target_user_id" className="form-select" value={formData.target_user_id} onChange={handleChange}>
-                      <option value="">— Broadcast to role —</option>
-                      {filteredUsers.map((u) => (
-                        <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="priority">Priority</label>
-                    <select id="priority" name="priority" className="form-select" value={formData.priority} onChange={handleChange}>
-                      <option value="low">Low</option>
-                      <option value="normal">Normal</option>
-                      <option value="high">High</option>
-                      <option value="urgent">Urgent</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="due_date">Due Date</label>
-                    <input type="date" id="due_date" name="due_date" className="form-control" value={formData.due_date} onChange={handleChange} />
-                  </div>
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setIsModalOpen(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Send Request</button>
-              </div>
-            </form>
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Send New Request"
+        footer={
+          <>
+            <button
+              style={s.btnSecondary}
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancel
+            </button>
+            <button style={s.btnPrimary} form="req-form" type="submit">
+              Send Request
+            </button>
+          </>
+        }
+      >
+        <form id="req-form" onSubmit={handleSubmit}>
+          <div style={s.fieldGroup}>
+            <label style={s.label}>Title</label>
+            <input
+              style={s.input}
+              value={formData.title}
+              onChange={(e) =>
+                setFormData({ ...formData, title: e.target.value })
+              }
+              required
+            />
           </div>
-        </div>
-      )}
+          <div style={s.fieldGroup}>
+            <label style={s.label}>Description</label>
+            <textarea
+              style={s.textarea}
+              value={formData.description}
+              onChange={(e) =>
+                setFormData({ ...formData, description: e.target.value })
+              }
+              required
+            />
+          </div>
+          <div style={s.formRow}>
+            <div style={s.fieldGroup}>
+              <label style={s.label}>Send To</label>
+              <select
+                style={s.select}
+                value={formData.target_role}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    target_role: e.target.value,
+                    target_user_id: "",
+                  })
+                }
+              >
+                <option value="student">All Students</option>
+                <option value="teacher">All Teachers</option>
+                <option value="all">Everyone</option>
+              </select>
+            </div>
+            <div style={s.fieldGroup}>
+              <label style={s.label}>
+                Specific User{" "}
+                <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>
+                  (optional)
+                </span>
+              </label>
+              <select
+                style={s.select}
+                value={formData.target_user_id}
+                onChange={(e) =>
+                  setFormData({ ...formData, target_user_id: e.target.value })
+                }
+              >
+                <option value="">— Broadcast to role —</option>
+                {filteredUsers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} ({u.email})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div style={s.formRow}>
+            <div style={s.fieldGroup}>
+              <label style={s.label}>Priority</label>
+              <select
+                style={s.select}
+                value={formData.priority}
+                onChange={(e) =>
+                  setFormData({ ...formData, priority: e.target.value })
+                }
+              >
+                <option value="low">Low</option>
+                <option value="normal">Normal</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </div>
+            <div style={s.fieldGroup}>
+              <label style={s.label}>Due Date</label>
+              <input
+                type="date"
+                style={s.input}
+                value={formData.due_date}
+                onChange={(e) =>
+                  setFormData({ ...formData, due_date: e.target.value })
+                }
+              />
+            </div>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };
